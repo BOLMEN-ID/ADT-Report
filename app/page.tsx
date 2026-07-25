@@ -1,16 +1,24 @@
-"use client";
+﻿"use client";
 
 import { useState, useRef, useCallback } from "react";
 import SignaturePad, { type SignaturePadHandle } from "@/components/SignaturePad";
 
 type ServiceStatus = "" | "Closed" | "Not Complete" | "Reschedule" | "Pending";
+type DeviceType = "" | "PC" | "Laptop" | "AIO";
+
+interface DeviceDetail {
+  type: DeviceType;
+  serialNumber: string;
+  brandName: string;
+  series: string;
+}
 
 interface FormData {
   memoNumber: string;
   address: string;
   userName: string;
-  deviceDetail: string;
-  devicePhoto: string | null;
+  deviceDetail: DeviceDetail;
+  devicePhotos: string[];
   serviceStatus: ServiceStatus;
   issueDetails: string;
   resolution: string;
@@ -21,6 +29,9 @@ interface FormData {
 
 const COMPANY_NAME = "PT. Archie Data Technology";
 const LOGO_PATH = "/logo.png";
+const MAX_PHOTOS = 4;
+
+const brandSuggestions = ["Lenovo", "Dell", "Acer", "Asus"];
 
 function toBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -37,7 +48,6 @@ const statusOptions: ServiceStatus[] = [
   "Reschedule",
   "Pending",
 ];
-
 async function fetchImageAsBase64(url: string): Promise<string | null> {
   try {
     const res = await fetch(url);
@@ -53,6 +63,20 @@ async function fetchImageAsBase64(url: string): Promise<string | null> {
   }
 }
 
+function formatDateIndonesia(dt: string): string {
+  if (!dt) return "";
+  try {
+    const d = new Date(dt);
+    const months = [
+      "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+      "Juli", "Agustus", "September", "Oktober", "November", "Desember",
+    ];
+    return d.getDate() + " " + months[d.getMonth()] + " " + d.getFullYear();
+  } catch {
+    return dt;
+  }
+}
+
 function SectionBadge({ label }: { label: string }) {
   return (
     <span className="inline-block bg-gray-200 text-gray-700 text-[10px] font-bold px-2.5 py-1 rounded mb-4 uppercase tracking-wider">
@@ -64,22 +88,18 @@ function SectionBadge({ label }: { label: string }) {
 function FieldBox({
   label,
   children,
-  fullWidth,
 }: {
   label?: string;
   children: React.ReactNode;
-  fullWidth?: boolean;
 }) {
   return (
-    <div className={fullWidth ? "" : ""}>
-      <div className="border border-gray-300 rounded-lg p-3 h-full">
-        {label && (
-          <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">
-            {label}
-          </label>
-        )}
-        {children}
-      </div>
+    <div className="border border-gray-300 rounded-lg p-3 h-full">
+      {label && (
+        <label className="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">
+          {label}
+        </label>
+      )}
+      {children}
     </div>
   );
 }
@@ -102,7 +122,6 @@ function ColoredBox({
     </div>
   );
 }
-
 export default function Home() {
   const sigEngineerRef = useRef<SignaturePadHandle>(null);
   const sigUserRef = useRef<SignaturePadHandle>(null);
@@ -111,8 +130,8 @@ export default function Home() {
     memoNumber: "",
     address: "",
     userName: "",
-    deviceDetail: "",
-    devicePhoto: null,
+    deviceDetail: { type: "", serialNumber: "", brandName: "", series: "" },
+    devicePhotos: [],
     serviceStatus: "",
     issueDetails: "",
     resolution: "",
@@ -128,12 +147,35 @@ export default function Home() {
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
-  const handleDevicePhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const b64 = await toBase64(file);
-    update("devicePhoto", b64);
+  const updateDeviceDetail = (field: keyof DeviceDetail, value: string) => {
+    setForm((prev) => ({
+      ...prev,
+      deviceDetail: { ...prev.deviceDetail, [field]: value as any },
+    }));
   };
+
+  const handleDevicePhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    const slots = MAX_PHOTOS - form.devicePhotos.length;
+    if (slots <= 0) return;
+    const batch = Array.from(files).slice(0, slots);
+    const b64s = await Promise.all(batch.map(toBase64));
+    setForm((prev) => ({
+      ...prev,
+      devicePhotos: [...prev.devicePhotos, ...b64s].slice(0, MAX_PHOTOS),
+    }));
+    e.target.value = "";
+  };
+
+  const removePhoto = (index: number) => {
+    setForm((prev) => ({
+      ...prev,
+      devicePhotos: prev.devicePhotos.filter((_, i) => i !== index),
+    }));
+  };
+
+  const remainingSlots = MAX_PHOTOS - form.devicePhotos.length;
 
   const handleDownload = useCallback(async () => {
     setPdfLoading(true);
@@ -166,7 +208,7 @@ export default function Home() {
 
       const memo = form.memoNumber.replace(/[^a-zA-Z0-9_-]/g, "") || "export";
       const today = new Date().toISOString().slice(0, 10);
-      const filename = `MSR-${memo}-${today}.pdf`;
+      const filename = "MSR-" + memo + "-" + today + ".pdf";
 
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -183,7 +225,6 @@ export default function Home() {
       setPdfLoading(false);
     }
   }, [form]);
-
   const inputStyle =
     "w-full border-0 p-0 text-sm bg-transparent focus:outline-none focus:ring-0 placeholder:text-gray-400";
   const textareaStyle =
@@ -191,13 +232,17 @@ export default function Home() {
   const selectStyle =
     "w-full border-0 p-0 text-sm bg-transparent focus:outline-none focus:ring-0 cursor-pointer";
 
+  const sigDateDisplay = form.dateStart
+    ? formatDateIndonesia(form.dateStart)
+    : "";
+
   return (
     <main className="max-w-3xl mx-auto py-8 px-4">
       <h1 className="text-2xl font-bold text-center mb-8">
         Managed Service Report
       </h1>
 
-      {/* ── SECTION 1: INFORMASI SERVIS ── */}
+      {/* SECTION 1: INFORMASI SERVIS */}
       <section className="bg-white rounded-lg shadow p-5 mb-6">
         <SectionBadge label="Informasi Servis" />
 
@@ -230,7 +275,7 @@ export default function Home() {
         </div>
 
         <div className="mb-4">
-          <FieldBox label="Address" fullWidth>
+          <FieldBox label="Address">
             <input
               className={inputStyle}
               placeholder="Jl. Contoh No. 123, Jakarta"
@@ -280,60 +325,113 @@ export default function Home() {
           </FieldBox>
         </div>
       </section>
-
-      {/* ── SECTION 2: DEVICE DETAIL ── */}
+      {/* SECTION 2: DEVICE DETAIL */}
       <section className="bg-white rounded-lg shadow p-5 mb-6">
         <SectionBadge label="Device Detail" />
 
         <div className="mb-4">
-          <FieldBox label="Device Detail" fullWidth>
-            <textarea
-              className={textareaStyle}
-              rows={3}
-              placeholder="Merek / tipe / serial number device"
-              value={form.deviceDetail}
-              onChange={(e) => update("deviceDetail", e.target.value)}
+          <FieldBox label="Device Type">
+            <select
+              className={selectStyle}
+              value={form.deviceDetail.type}
+              onChange={(e) =>
+                updateDeviceDetail("type", e.target.value as DeviceType)
+              }
+            >
+              <option value="">-- Pilih Type Device --</option>
+              <option value="PC">PC</option>
+              <option value="Laptop">Laptop</option>
+              <option value="AIO">AIO</option>
+            </select>
+          </FieldBox>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
+          <FieldBox label="Serial Number">
+            <input
+              className={inputStyle}
+              placeholder="SN-XXXXXXXX"
+              value={form.deviceDetail.serialNumber}
+              onChange={(e) => updateDeviceDetail("serialNumber", e.target.value)}
+            />
+          </FieldBox>
+
+          <FieldBox label="Brand Name">
+            <input
+              className={inputStyle}
+              placeholder="Lenovo / Dell / dll"
+              list="brand-suggestions"
+              value={form.deviceDetail.brandName}
+              onChange={(e) => updateDeviceDetail("brandName", e.target.value)}
+            />
+            <datalist id="brand-suggestions">
+              {brandSuggestions.map((b) => (
+                <option key={b} value={b} />
+              ))}
+            </datalist>
+          </FieldBox>
+
+          <FieldBox label="Type / Series">
+            <input
+              className={inputStyle}
+              placeholder="Thinkpad X13 Gen 3"
+              value={form.deviceDetail.series}
+              onChange={(e) => updateDeviceDetail("series", e.target.value)}
             />
           </FieldBox>
         </div>
 
-        <FieldBox label="Device Photo" fullWidth>
-          <div className="flex flex-col items-center gap-3">
-            {form.devicePhoto ? (
-              <div className="relative">
-                <img
-                  src={form.devicePhoto}
-                  alt="Device"
-                  className="max-w-[8cm] max-h-[8cm] object-contain border rounded"
-                />
-                <button
-                  type="button"
-                  onClick={() => update("devicePhoto", null)}
-                  className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full w-5 h-5 text-xs flex items-center justify-center shadow"
-                >
-                  &times;
-                </button>
+        {/* Device Photos */}
+        <FieldBox label="Device Photos">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {Array.from({ length: MAX_PHOTOS }).map((_, idx) => (
+              <div
+                key={idx}
+                className="relative aspect-square border-2 border-dashed border-gray-400 rounded-lg flex items-center justify-center text-gray-400 text-[10px] text-center overflow-hidden"
+              >
+                {form.devicePhotos[idx] ? (
+                  <>
+                    <img
+                      src={form.devicePhotos[idx]}
+                      alt={"Device " + (idx + 1)}
+                      className="w-full h-full object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removePhoto(idx)}
+                      className="absolute top-0.5 right-0.5 bg-red-500 text-white rounded-full w-4 h-4 text-[9px] flex items-center justify-center shadow"
+                    >
+                      &times;
+                    </button>
+                  </>
+                ) : (
+                  <span>Foto Device</span>
+                )}
               </div>
-            ) : (
-              <div className="w-[8cm] h-[6cm] border-2 border-dashed border-gray-400 rounded flex items-center justify-center text-gray-400 text-sm">
-                Foto Device
-              </div>
-            )}
-            <label className="cursor-pointer bg-gray-700 text-white text-xs px-4 py-1.5 rounded hover:bg-gray-800 transition-colors">
-              Upload / Ambil Foto
-              <input
-                type="file"
-                accept="image/*"
-                capture="environment"
-                className="hidden"
-                onChange={handleDevicePhoto}
-              />
-            </label>
+            ))}
           </div>
+
+          {remainingSlots > 0 && (
+            <div className="mt-3 text-center">
+              <label className="cursor-pointer bg-gray-700 text-white text-xs px-4 py-1.5 rounded hover:bg-gray-800 transition-colors">
+                + Upload / Ambil Foto
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  multiple
+                  className="hidden"
+                  onChange={handleDevicePhotos}
+                />
+              </label>
+              <p className="text-[10px] text-gray-400 mt-1">
+                {remainingSlots} slot tersisa (maks {MAX_PHOTOS} foto)
+              </p>
+            </div>
+          )}
         </FieldBox>
       </section>
-
-      {/* ── SECTION 3: ISSUE & RESOLUTION ── */}
+      {/* SECTION 3: ISSUE & RESOLUTION */}
       <section className="bg-white rounded-lg shadow p-5 mb-6">
         <SectionBadge label="Issue &amp; Resolution" />
 
@@ -360,11 +458,12 @@ export default function Home() {
         </div>
       </section>
 
-      {/* ── SECTION 4: TANDA TANGAN ── */}
+      {/* SECTION 4: TANDA TANGAN */}
       <section className="bg-white rounded-lg shadow p-5 mb-6">
         <SectionBadge label="Tanda Tangan" />
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* ENGINEER */}
           <div className="border border-gray-300 rounded-lg overflow-hidden">
             <div className="bg-gray-100 px-3 py-2 border-b border-gray-200">
               <span className="text-[10px] font-bold text-gray-700 uppercase tracking-wider">
@@ -374,21 +473,19 @@ export default function Home() {
             <div className="p-4 flex flex-col items-center gap-2">
               <SignaturePad ref={sigEngineerRef} label="" />
               <div className="w-4/5 border-b border-gray-800 mt-1" />
-              <span className="text-xs text-gray-600">
-                {form.engineerName || "Nama Engineer"}
-              </span>
-              <span className="text-[10px] text-gray-400">
-                {form.dateStart
-                  ? new Date(form.dateStart).toLocaleDateString("en-GB", {
-                      day: "numeric",
-                      month: "short",
-                      year: "numeric",
-                    })
-                  : "Tanggal"}
+              <input
+                className="text-xs text-gray-700 text-center border-0 p-0 bg-transparent focus:outline-none focus:ring-0 w-4/5 placeholder:text-gray-400"
+                placeholder="Nama Engineer"
+                value={form.engineerName}
+                onChange={(e) => update("engineerName", e.target.value)}
+              />
+              <span className={"text-[10px] " + (sigDateDisplay ? "text-gray-600" : "text-gray-400")}>
+                {sigDateDisplay || "Belum diisi"}
               </span>
             </div>
           </div>
 
+          {/* USER */}
           <div className="border border-gray-300 rounded-lg overflow-hidden">
             <div className="bg-gray-100 px-3 py-2 border-b border-gray-200">
               <span className="text-[10px] font-bold text-gray-700 uppercase tracking-wider">
@@ -398,24 +495,21 @@ export default function Home() {
             <div className="p-4 flex flex-col items-center gap-2">
               <SignaturePad ref={sigUserRef} label="" />
               <div className="w-4/5 border-b border-gray-800 mt-1" />
-              <span className="text-xs text-gray-600">
-                {form.userName || "Nama User"}
-              </span>
-              <span className="text-[10px] text-gray-400">
-                {form.dateStart
-                  ? new Date(form.dateStart).toLocaleDateString("en-GB", {
-                      day: "numeric",
-                      month: "short",
-                      year: "numeric",
-                    })
-                  : "Tanggal"}
+              <input
+                className="text-xs text-gray-700 text-center border-0 p-0 bg-transparent focus:outline-none focus:ring-0 w-4/5 placeholder:text-gray-400"
+                placeholder="Nama User / Customer"
+                value={form.userName}
+                onChange={(e) => update("userName", e.target.value)}
+              />
+              <span className={"text-[10px] " + (sigDateDisplay ? "text-gray-600" : "text-gray-400")}>
+                {sigDateDisplay || "Belum diisi"}
               </span>
             </div>
           </div>
         </div>
       </section>
 
-      {/* ── DOWNLOAD ── */}
+      {/* DOWNLOAD */}
       <section className="text-center">
         {pdfError && (
           <p className="text-red-600 text-sm mb-3">
