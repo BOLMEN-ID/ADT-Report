@@ -31,7 +31,7 @@ const COMPANY_NAME = "PT. Archie Data Technology";
 const LOGO_PATH = "/logo.png";
 const MAX_PHOTOS = 4;
 
-const brandSuggestions = ["Lenovo", "Dell", "Acer", "Asus"];
+const brandSuggestions = ["Lenovo", "Dell", "Acer", "Asus", "HP", "MSI", "Apple", "Samsung", "Toshiba", "Sony"];
 
 function toBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
