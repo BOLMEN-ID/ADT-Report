@@ -414,11 +414,10 @@ export default function Home() {
           {remainingSlots > 0 && (
             <div className="mt-3 text-center">
               <label className="cursor-pointer bg-gray-700 text-white text-xs px-4 py-1.5 rounded hover:bg-gray-800 transition-colors">
-                + Upload / Ambil Foto
+                + Upload / Pilih Foto
                 <input
                   type="file"
                   accept="image/*"
-                  capture="environment"
                   multiple
                   className="hidden"
                   onChange={handleDevicePhotos}

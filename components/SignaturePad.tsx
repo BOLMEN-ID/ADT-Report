@@ -44,7 +44,7 @@ const SignaturePad = forwardRef<SignaturePadHandle, Props>(({ label }, ref) => {
           ref={sigRef}
           penColor="black"
           canvasProps={{
-            className: "w-full h-20",
+            className: "w-full h-28",
           }}
         />
       </div>
